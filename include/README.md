@@ -1,3 +1,3 @@
 # Header Files
 
-Public headers. `include/example.h` belongs to the example code; replace it.
+One header per file in `src/` except `main.c`. `node.h` documents the page layout and cell formats; `pager.h` documents the transaction protocol; `btree.h` documents the file header and return values.

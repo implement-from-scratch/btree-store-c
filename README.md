@@ -1,89 +1,110 @@
-# [System Name]
+# B+Tree Storage Engine in C
 
-[Brief 1-sentence summary of what this system does.]
+A disk-based key-value store built from scratch: a file of 4 KiB pages, a page cache, a B+tree with node splits and linked leaves for range scans, and a rollback journal that makes every change atomic, so a crash at any moment leaves either the old data or the new, never a mix. It is an educational implementation, not meant for production use.
+
+```text
+$ ./btree data.db
+put apple red
+put banana yellow
+get banana
+yellow
+scan a c
+apple red
+banana yellow
+check
+ok
+```
 
 ## Architecture Overview
 
-[High-level description of the system components. Explain the main modules, their responsibilities, and how they interact with each other.]
+```text
++------------+     +-------------+     +-------------+     +------------+
+| main.c     | --> | btree.c     | --> | node.c      |     | pager.c    |
+| commands   |     | search,     |     | one page:   |     | file,      |
+| on stdin   |     | split, scan,|     | cells and   |     | cache,     |
+|            |     | check       | --> | slots       | --> | journal    |
++------------+     +-------------+     +-------------+     +------------+
+```
+
+- **`src/pager.c`**: reads and writes fixed-size pages through a 64-page LRU cache. Inside a transaction, the original of every page is saved to `FILE-journal` before its first change; commit syncs the journal, writes and syncs the pages, then deletes the journal. Opening a file with a journal rolls it back.
+- **`src/node.c`**: the slotted-page layout of one node: sorted 2-byte slots pointing to variable-length cells, binary search, insert, delete, compaction.
+- **`src/btree.c`**: descent through separators, leaf and internal splits that propagate up to a new root, deletes, cursors over the linked leaves, statistics, and a checker for every invariant.
+- **`src/main.c`**: the `btree` command: `put`, `get`, `del`, `scan`, `count`, `begin`/`commit`/`rollback`, `check`, `stats`.
 
 ## Memory Layout
 
-[This is a mandatory section. Use a text-based diagram (ASCII) to show:
-- Pointer relationships
-- Data structure padding
-- Segment usage (stack, heap, etc.)
-- Memory alignment considerations
+The file is an array of pages; page 0 is the header, every other page a node:
 
-Example format:
+```text
+file:   | page 0: header | page 1 | page 2 | ... |
+header: "BTSTORE1" | u32 page size | u32 root page | u64 key count
+
+one node (4096 bytes):
+0          12              12 + 2n            content            4096
++----------+---------------+------------------+------------------+
+| header   | slot 0..n-1   |   free space     | cells, any order |
++----------+---------------+------------------+------------------+
+  u8 type      u16 offsets,    holes from          leaf:     u16 klen | u16 vlen | key | value
+  u16 count    sorted by key   deletes count       internal: u32 child | u16 klen | key
+  u16 content                  as free
+  u32 link  (leaf: next leaf; internal: rightmost child)
+
+the tree:
+                      [ g        p ]                 internal: separators and children
+                     /       |       \
+        [a b c d] --> [g h i l] --> [p q r] --> 0    leaves: keys and values, linked in order
 ```
-+------------------+
-| Stack Frame      |
-| - local vars     |
-| - return addr    |
-+------------------+
-| Heap             |
-| - malloc'd data  |
-+------------------+
-```
-]
+
+In memory, the pager holds 64 frames of `{page number, dirty flag, last use, 4096 bytes}`. The tree code works on copies of pages in its own stack buffers and hands them back to the pager, so no pointer into the cache ever escapes.
 
 ## How it Works
 
-[Step-by-step walkthrough of the primary logic flow. For example:
-- "From Socket Listen to Request Handle"
-- "From Input Parsing to Output Generation"
-- "From Memory Allocation to Deallocation"
-
-Break down the flow into clear, numbered steps that explain the educational core of the system.]
+1. **Open**: if `FILE-journal` exists, copy its saved pages back and truncate the file; read the header.
+2. **Search**: descend from the root, binary-searching each node's slots; record the path.
+3. **Insert**: put the cell in its leaf; if it is full, split it by bytes, copy the first right key up as the separator, and repeat up the path; a root split adds a new root.
+4. **Delete**: remove the cell; nodes are not merged.
+5. **Scan**: seek to the first key, then follow leaf links.
+6. **Commit**: sync the journal, write and sync the changed pages, delete the journal and sync its directory.
 
 ## Building and Testing
 
-Requires a C11 compiler and `make` (CI runs on Ubuntu). `scripts/setup.sh`
-installs the other tools at the versions CI uses, or use the Dockerfile:
-`make docker-check`, or open the repository in a dev container.
+Requires a C11 compiler, `make`, and Python 3 for the integration test.
 
 ```bash
-make build                # ./app
-make test                 # unit tests: every tests/test_*.c is one program
-make test-one T=example   # one unit test
-make integration-test     # tests/integration.sh against the built program
-make check                # format-check, cppcheck, unit and integration tests
-make sanitize             # tests under AddressSanitizer and UBSan
-make valgrind             # tests and the program under valgrind
-make coverage             # build with --coverage and write .gcov files
-make docker-check         # check and sanitize inside the Dockerfile's image
+make build                     # ./btree
+./btree data.db < commands.txt
+make test                      # unit tests (node, pager, btree)
+make test-one T=btree          # one unit test
+make integration-test          # the program against a reference model, with simulated crashes
+make check                     # format-check, cppcheck, docs-check, unit and integration tests
+make sanitize                  # everything under ASan and UBSan
+make valgrind                  # everything under valgrind
+make docker-check              # check and sanitize inside the Dockerfile's image
 ```
 
-Run `make check` before every pull request. Formatting uses clang-format
-18.1.8 (`pipx install clang-format==18.1.8`), the version CI pins, with the
-rules in `.clang-format`.
+`BTREE_CRASH_AFTER_WRITES=N` makes the program exit abruptly after its Nth page write, for crash tests.
 
-CI (`.github/workflows/ci.yml`) runs clang-format and cppcheck, builds and
-tests with gcc and clang, runs the tests under ASan and UBSan and under
-valgrind, and runs `make docker-check`. `security.yml` runs CodeQL.
-`rust-ci.yml` runs `cargo fmt`, `clippy`, and `cargo test` when the
-repository has a `Cargo.toml`.
+Formatting uses clang-format 18.1.8 (`pipx install clang-format==18.1.8`), the version CI pins.
 
----
+## Documentation
 
-<!--
-Template notes: delete this comment block in your repository.
+The guide in [docs/](docs/README.md) explains the code chapter by chapter:
 
-Starting a new guide from this template:
-1. Replace src/example.c, src/main.c, include/example.h, and
-   tests/test_example.c with your code. Set TARGET in the Makefile.
-2. Fill in every section above. "Memory Layout" is mandatory.
-3. Write chapters as docs/NN_snake_case_title.md and list them in
-   docs/README.md under "## Part N: ..." headings. The website reads that
-   file to build the guide's roadmap.
-4. For a Rust project, add Cargo.toml and delete ci.yml if there is no C.
-5. Add the repository name to website/config/repos.ts to publish it.
+1. [Why B-Trees](docs/01_why_b_trees.md)
+2. [The Pager](docs/02_the_pager.md)
+3. [Slotted Pages](docs/03_slotted_pages.md)
+4. [Searching](docs/04_searching.md)
+5. [Inserting and Splitting](docs/05_inserting_and_splitting.md)
+6. [Deleting](docs/06_deleting.md)
+7. [Range Scans](docs/07_range_scans.md)
+8. [Transactions and the Journal](docs/08_transactions_and_the_journal.md)
+9. [Crash Recovery](docs/09_crash_recovery.md)
+10. [Testing](docs/10_testing.md)
 
-A guide is done when:
-- `make check`, `make sanitize`, and `make valgrind` pass in CI.
-- Tests fail when the code is wrong: they assert, they cover error paths,
-  and an end-to-end test runs the real program.
-- Every chapter points to the source file it explains, and the code shown
-  in a chapter matches the code in src/.
-- The README describes only commands and features that exist.
--->
+## Limitations
+
+Keys up to 255 bytes and values up to 760. Deleted space is not reused: nodes are never merged and pages are never freed. One process at a time (no file locking). No page checksums.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
