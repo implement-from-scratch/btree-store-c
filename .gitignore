@@ -35,3 +35,8 @@ compile_commands.json
 # Coverage
 *.info
 lcov.info
+
+# Program and test databases
+/btree
+*.db
+*.db-journal
