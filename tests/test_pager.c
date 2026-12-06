@@ -32,6 +32,7 @@ static bool page_is(pgno_t pgno, int value)
 static void test_commit_and_reopen(void)
 {
     uint8_t page[BT_PAGE_SIZE];
+    fill(page, 0);
     CHECK(pager_open(&g_p, g_path) == 0 && g_p.page_count == 0);
     CHECK(pager_write(&g_p, 0, page) == -1); /* writes need a transaction */
     CHECK(pager_begin(&g_p) == 0);

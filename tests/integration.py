@@ -25,11 +25,11 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-def run(commands, env=None):
+def run(commands, env=None, db=DB):
     full_env = dict(os.environ)
     if env:
         full_env.update(env)
-    p = subprocess.run(WRAPPER + [APP, DB], input="\n".join(commands) + "\n",
+    p = subprocess.run(WRAPPER + [APP, db], input="\n".join(commands) + "\n",
                        capture_output=True, text=True, env=full_env, timeout=600)
     return p.returncode, p.stdout, p.stderr
 
@@ -95,7 +95,16 @@ check("rollback discards the transaction", rc == 0 and out.splitlines() == [str(
 big_txn = ["begin"] + [f"put new{i:05d} {'x' * 150}" for i in range(4000)] + \
           [f"del {k}" for k in sorted(model)[:200]] + ["commit"]
 before = scan_lines(model)
-for n in (1, 3, 25, 120, 400):
+# Measure how many page writes the whole transaction makes, on a copy, so
+# the crash points below fall at the start, in the middle, and at the very
+# end of it.
+scratch = os.path.join(work, "scratch.db")
+shutil.copy(DB, scratch)
+_, out, _ = run(big_txn + ["stats"], db=scratch)
+writes = next((int(line.split()[-1]) for line in out.splitlines() if line.startswith("page writes ")), 0)
+os.remove(scratch)
+check(f"the large transaction writes many pages ({writes})", writes > 100)
+for n in sorted({1, 3, writes // 4, writes // 2, writes - 1}):
     rc, _, _ = run(big_txn, env={"BTREE_CRASH_AFTER_WRITES": str(n)})
     crashed = rc == 99
     rc2, out, err = run(["count", "check", "scan"])

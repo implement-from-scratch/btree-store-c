@@ -642,7 +642,7 @@ int bt_check(btree_t *bt, char *err, size_t errlen)
     }
     /* The leaf chain must visit every key, in order. */
     static bt_cursor_t cur;
-    uint8_t prev[MAX_KEY];
+    uint8_t prev[MAX_KEY] = {0};
     size_t prevlen = 0;
     uint64_t seen = 0;
     for (bt_seek(&cur, bt, (const uint8_t *)"", 0); cur.valid; bt_next(&cur)) {
