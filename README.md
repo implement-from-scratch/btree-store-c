@@ -28,7 +28,7 @@ ok
 
 - **`src/pager.c`**: reads and writes fixed-size pages through a 64-page LRU cache. Inside a transaction, the original of every page is saved to `FILE-journal` before its first change; commit syncs the journal, writes and syncs the pages, then deletes the journal. Opening a file with a journal rolls it back.
 - **`src/node.c`**: the slotted-page layout of one node: sorted 2-byte slots pointing to variable-length cells, binary search, insert, delete, compaction.
-- **`src/btree.c`**: descent through separators, leaf and internal splits that propagate up to a new root, deletes, cursors over the linked leaves, statistics, and a checker for every invariant.
+- **`src/btree.c`**: descent through separators, leaf and internal splits that propagate up to a new root, deletes that merge or redistribute underfull nodes up to the root, a free list of emptied pages, cursors over the linked leaves, statistics, and a checker for every invariant.
 - **`src/main.c`**: the `btree` command: `put`, `get`, `del`, `scan`, `count`, `begin`/`commit`/`rollback`, `check`, `stats`.
 
 ## Memory Layout
@@ -56,14 +56,21 @@ the tree:
         [a b c d] --> [g h i l] --> [p q r] --> 0    leaves: keys and values, linked in order
 ```
 
+A page freed by a delete becomes a node of type `NODE_FREE` whose link is the next free page, so the free list is a chain through the file starting at the header's first free page:
+
+```text
+header: first free = 17, free pages = 2
+page 17: [ type FREE | link 9 ]  ->  page 9: [ type FREE | link 0 ]
+```
+
 In memory, the pager holds 64 frames of `{page number, dirty flag, last use, 4096 bytes}`. The tree code works on copies of pages in its own stack buffers and hands them back to the pager, so no pointer into the cache ever escapes.
 
 ## How it Works
 
 1. **Open**: if `FILE-journal` exists, copy its saved pages back and truncate the file; read the header.
 2. **Search**: descend from the root, binary-searching each node's slots; record the path.
-3. **Insert**: put the cell in its leaf; if it is full, split it by bytes, copy the first right key up as the separator, and repeat up the path; a root split adds a new root.
-4. **Delete**: remove the cell; nodes are not merged.
+3. **Insert**: put the cell in its leaf; if it is full, split it by bytes, copy the first right key up as the separator, and repeat up the path; a root split adds a new root. New pages come from the free list first.
+4. **Delete**: remove the cell; a node left below a quarter full merges with a sibling (freeing a page and removing a separator, perhaps up to the root) or shares cells with it.
 5. **Scan**: seek to the first key, then follow leaf links.
 6. **Commit**: sync the journal, write and sync the changed pages, delete the journal and sync its directory.
 
@@ -104,7 +111,7 @@ The guide in [docs/](docs/README.md) explains the code chapter by chapter:
 
 ## Limitations
 
-Keys up to 255 bytes and values up to 760. Deleted space is not reused: nodes are never merged and pages are never freed. One process at a time (no file locking). No page checksums.
+Keys up to 255 bytes and values up to 760. Freed pages are reused but the file never shrinks (no vacuum). One process at a time (no file locking). No page checksums.
 
 ## License
 

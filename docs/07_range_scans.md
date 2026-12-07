@@ -72,7 +72,7 @@ static int skip_to_key(bt_cursor_t *c)
 }
 ```
 
-`skip_to_key` handles running off the end of a leaf, including leaves left empty by deletes (chapter 6): it keeps following links until it finds a key or reaches the last leaf. `bt_next` moves one position and calls it again.
+`skip_to_key` handles running off the end of a leaf, including an empty root leaf (the only leaf that can be empty, chapter 6): it keeps following links until it finds a key or reaches the last leaf. `bt_next` moves one position and calls it again.
 
 ## Using it
 

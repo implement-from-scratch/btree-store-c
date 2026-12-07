@@ -25,7 +25,8 @@ make valgrind             # all of it under valgrind
 - Keys within each node are strictly increasing.
 - Every key in a subtree lies within the range its parent's separators allow. This catches a separator placed wrongly by a split, the hardest B-tree bug to see any other way.
 - Every leaf is at the same depth.
-- Internal nodes have at least one key.
+- Internal nodes have at least one key, and no node below the root is empty (deletes merge them away).
+- Every page except the header is reached exactly once, either in the tree or on the free list, and every page on the free list is marked free. A page that a bug forgot to free, or freed while still in use, fails this.
 - The number of keys in the leaves matches the count in the header.
 - Following the leaf links from the first leaf visits every key exactly once, in order.
 
@@ -57,7 +58,7 @@ static void check_model(void)
 }
 ```
 
-The phases: 5,000 sequential inserts (which split the rightmost leaf over and over), 30,000 random inserts, replacements, and deletes with values from 1 to 760 bytes (which split at every position), a scan of 500 keys from the middle, closing and reopening, a rolled-back transaction, the size limits, and a file that is not a database.
+The phases: 5,000 sequential inserts (which split the rightmost leaf over and over), 30,000 random inserts, replacements, and deletes with values from 1 to 760 bytes (which split at every position), a scan of 500 keys from the middle, closing and reopening, a rolled-back transaction, the size limits, deleting every key (with a full check every 500 deletes) and inserting them again, deleting every other key and then a whole range, and a file that is not a database. After deleting everything the tree must be a single leaf with every other page on the free list, and after inserting again the file must not have grown.
 
 The value lengths vary on purpose. If every value had the same size, every split would happen at the same cell count, and a bug at a different split point would never show.
 
@@ -80,4 +81,4 @@ All of it also runs under ASan, UBSan, and valgrind, which checks the C code's m
 
 ## What the tests cannot see
 
-The crash tests stop the process; they do not cut power, so they rely on `fsync` doing what it promises. They also run one process at a time: the engine has no locking, and two programs opening the same file at once would corrupt it. SQLite solves that with file locks on the database and journal; adding `fcntl` locks to `pager_open` is a good next exercise, along with the free list and node merging from chapter 6.
+The crash tests stop the process; they do not cut power, so they rely on `fsync` doing what it promises. They also run one process at a time: the engine has no locking, and two programs opening the same file at once would corrupt it. SQLite solves that with file locks on the database and journal; adding `fcntl` locks to `pager_open` is a good next exercise.
