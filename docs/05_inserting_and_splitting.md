@@ -114,7 +114,7 @@ If the parent has no room, it splits too, and its middle key goes up one more le
     /* The root itself split: a new root with one separator above both
      * halves. This is the only way the tree gets deeper, so every leaf
      * stays at the same depth. */
-    pgno_t root = pager_allocate(&bt->pager);
+    pgno_t root = alloc_page(bt);
     ...
     node_init(page, NODE_INTERNAL);
     size_t size = internal_cell(cell, left_pgno, sep, seplen);
@@ -122,7 +122,7 @@ If the parent has no room, it splits too, and its middle key goes up one more le
     node_set_link(page, right_pgno);
 ```
 
-When the split reaches the root, a new root is created with a single separator and the two halves as its children, and the header records its page number. The tree is now one level deeper everywhere at once, which is why B-trees stay perfectly balanced without ever rebalancing on insert.
+`alloc_page` takes a page from the free list if there is one, and otherwise adds one at the end of the file (chapter 6); `split` gets its new pages the same way. When the split reaches the root, a new root is created with a single separator and the two halves as its children, and the header records its page number. The tree is now one level deeper everywhere at once, which is why B-trees stay perfectly balanced without ever rebalancing on insert.
 
 ## Cost
 

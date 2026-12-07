@@ -32,6 +32,7 @@
 
 #define NODE_LEAF 1
 #define NODE_INTERNAL 2
+#define NODE_FREE 3 /* on the free list; link is the next free page */
 #define NODE_HEADER 12
 
 /* Limits that guarantee at least four cells fit in any node, so a split

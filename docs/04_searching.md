@@ -14,15 +14,18 @@ static int read_header(btree_t *bt)
     }
     bt->root = get32(page + 12);
     bt->keys = get64(page + 16);
+    bt->free_head = get32(page + 24);
+    bt->free_count = get32(page + 28);
     return BT_OK;
 }
 ```
 
 ```text
-page 0:  "BTSTORE1" | u32 page size | u32 root page | u64 key count | (zeros)
+page 0:  "BTSTORE1" | u32 page size | u32 root page | u64 key count
+         | u32 first free page | u32 free pages | (zeros)
 ```
 
-The **magic number** `BTSTORE1` lets `bt_open` refuse a file that is not a database instead of interpreting arbitrary bytes as tree nodes; the integration test checks that. The root's page number is stored rather than fixed, because the root changes whenever the tree grows a level (chapter 5).
+The **magic number** `BTSTORE1` lets `bt_open` refuse a file that is not a database instead of interpreting arbitrary bytes as tree nodes; the integration test checks that. The root's page number is stored rather than fixed, because the root changes whenever the tree grows a level (chapter 5) or loses one (chapter 6). The last two fields describe the free list of pages that deletes have emptied (chapter 6).
 
 A new file gets the header page and an empty leaf as its root, in one transaction:
 

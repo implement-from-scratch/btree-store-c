@@ -12,7 +12,12 @@
  * A B+tree of byte-string keys and values stored in one file.
  *
  *   page 0:   file header: "BTSTORE1" | u32 page size | u32 root page | u64 key count
- *   page 1..: tree nodes (see node.h)
+ *             | u32 first free page | u32 free pages
+ *   page 1..: tree nodes (see node.h), or free pages
+ *
+ * A page that a delete empties goes on the free list, a chain linked
+ * through the pages themselves; new pages are taken from it before the
+ * file grows.
  *
  * Keys are kept in order. Every value lives in a leaf, and the leaves are
  * linked left to right, so a range scan finds its first key with one
@@ -28,7 +33,9 @@ typedef struct {
     pager_t pager;
     pgno_t root;
     uint64_t keys;
-    bool explicit_txn; /* inside bt_begin ... bt_commit */
+    pgno_t free_head;    /* first page of the free list, 0 if empty */
+    uint32_t free_count; /* pages on the free list */
+    bool explicit_txn;   /* inside bt_begin ... bt_commit */
 } btree_t;
 
 /* Return values. */
@@ -75,6 +82,7 @@ typedef struct {
     size_t leaves;
     size_t internals;
     size_t pages; /* in the file, header included */
+    size_t free;  /* of which on the free list */
     uint64_t keys;
     double fill; /* average share of each node's bytes in use */
 } bt_stats_t;

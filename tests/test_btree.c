@@ -189,6 +189,66 @@ static void test_not_a_database(void)
     unlink(other);
 }
 
+/* Deleting everything shrinks the tree back to one leaf and puts every
+ * other page on the free list; inserting again reuses them before the file
+ * grows. */
+static void test_delete_all_and_reuse(void)
+{
+    bt_stats_t full;
+    CHECK(bt_stats(&g_bt, &full) == BT_OK);
+    CHECK(bt_begin(&g_bt) == BT_OK);
+    for (int k = 0; k < KEYSPACE; k++) {
+        if (g_version[k]) {
+            del(k);
+        }
+        if (k % 500 == 0) {
+            check_tree(); /* every invariant, part way through */
+        }
+    }
+    CHECK(bt_commit(&g_bt) == BT_OK);
+    check_model();
+    bt_stats_t empty;
+    CHECK(bt_stats(&g_bt, &empty) == BT_OK);
+    CHECK(empty.depth == 1 && empty.leaves == 1 && empty.internals == 0);
+    CHECK(empty.pages == full.pages && empty.free == empty.pages - 2); /* header, root */
+
+    CHECK(bt_begin(&g_bt) == BT_OK);
+    for (int k = 0; k < KEYSPACE; k++) {
+        put(k);
+    }
+    CHECK(bt_commit(&g_bt) == BT_OK);
+    check_model();
+    bt_stats_t again;
+    CHECK(bt_stats(&g_bt, &again) == BT_OK);
+    CHECK(again.pages == full.pages); /* no new pages: all came from the free list */
+}
+
+/* Deleting every other key leaves nodes that are about half full; deleting
+ * a whole range empties a stretch of leaves in the middle. Both exercise
+ * merging and redistribution at every level. */
+static void test_delete_patterns(void)
+{
+    CHECK(bt_begin(&g_bt) == BT_OK);
+    for (int k = 0; k < KEYSPACE; k += 2) {
+        del(k);
+    }
+    check_tree();
+    for (int k = 1000; k < 4000; k++) {
+        if (g_version[k]) {
+            del(k);
+        }
+    }
+    CHECK(bt_commit(&g_bt) == BT_OK);
+    check_model();
+    bt_stats_t s;
+    CHECK(bt_stats(&g_bt, &s) == BT_OK);
+    CHECK(s.free > 0 && s.fill > 0.25);
+    /* Persisted, free list included. */
+    bt_close(&g_bt);
+    CHECK(bt_open(&g_bt, g_path) == BT_OK);
+    check_model();
+}
+
 int main(void)
 {
     CHECK(mkdtemp(g_dir) != NULL);
@@ -199,6 +259,8 @@ int main(void)
     test_persistence();
     test_rollback();
     test_limits();
+    test_delete_all_and_reuse();
+    test_delete_patterns();
     bt_close(&g_bt);
     test_not_a_database();
     unlink(g_path);

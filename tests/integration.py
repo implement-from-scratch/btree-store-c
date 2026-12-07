@@ -142,6 +142,31 @@ stats = dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
 check("stats report a multi-level tree", rc == 0 and int(stats.get("depth", "0")) >= 2,
       out[:200])
 
+# 6. Deleting shrinks the tree and frees pages; inserting reuses them.
+fresh = os.path.join(work, "fresh.db")
+fill = ["begin"] + [f"put d{i:05d} {'v' * 100}" for i in range(3000)] + ["commit"]
+empty = ["begin"] + [f"del d{i:05d}" for i in range(3000)] + ["commit"]
+
+
+def stats_of(out):
+    return dict(line.rsplit(" ", 1) for line in out.splitlines() if " " in line)
+
+
+_, out1, _ = run(fill + ["stats"], db=fresh)
+_, out2, _ = run(empty + ["stats", "check"], db=fresh)
+_, out3, _ = run(fill + ["stats", "check"], db=fresh)
+s1, s2, s3 = stats_of(out1), stats_of(out2), stats_of(out3)
+check("deleting every key leaves one leaf and frees the other pages",
+      s2.get("depth") == "1" and s2.get("leaves") == "1" and
+      int(s2.get("free", "0")) == int(s2.get("pages", "0")) - 2 and out2.rstrip().endswith("ok"),
+      out2[:300])
+check("inserting again reuses the freed pages", s3.get("pages") == s1.get("pages") and
+      s3.get("free") == "0" and out3.rstrip().endswith("ok"), out1[:200] + out3[:300])
+for title, out in (("3000 keys", out1), ("all deleted", out2), ("3000 again", out3)):
+    print(f"---- stats, {title} ----")
+    print("\n".join(line for line in out.splitlines()[:7]))
+print("---- end of samples ----")
+
 with open(os.path.join(work, "junk"), "w") as f:
     f.write("?" * 9000)
 p = subprocess.run(WRAPPER + [APP, os.path.join(work, "junk")], input="count\n",

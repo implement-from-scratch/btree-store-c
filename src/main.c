@@ -140,12 +140,13 @@ static bool run(char *line)
             return false;
         }
         const pager_stats_t *p = &g_bt.pager.stats;
-        printf("keys %llu\ndepth %d\nleaves %zu\ninternal %zu\npages %zu\nfill %.0f%%\n",
+        printf("keys %llu\ndepth %d\nleaves %zu\ninternal %zu\npages %zu\nfree %zu\nfill %.0f%%\n",
                (unsigned long long)s.keys,
                s.depth,
                s.leaves,
                s.internals,
                s.pages,
+               s.free,
                s.fill * 100);
         printf("cache hits %zu\npage reads %zu\npage writes %zu\njournaled %zu\nrecovered %zu\n",
                p->hits,

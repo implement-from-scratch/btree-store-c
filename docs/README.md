@@ -12,7 +12,7 @@ This guide builds a disk-based B+tree storage engine: a file of pages, a page ca
 
 4. [Searching](./04_searching.md): the header page, routing through separators, and the descent (`src/btree.c`).
 5. [Inserting and Splitting](./05_inserting_and_splitting.md): leaf splits, internal splits, and growing a new root (`src/btree.c`).
-6. [Deleting](./06_deleting.md): removing keys, and what merging nodes would take (`src/btree.c`).
+6. [Deleting](./06_deleting.md): merging and redistributing underfull nodes, losing a level, and the free list (`src/btree.c`).
 7. [Range Scans](./07_range_scans.md): linked leaves and cursors (`src/btree.c`).
 
 ## Part 3: Not Losing Data
