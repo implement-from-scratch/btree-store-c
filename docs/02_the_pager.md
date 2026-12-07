@@ -114,4 +114,4 @@ pgno_t pager_allocate(pager_t *p)
 }
 ```
 
-A new page is a zeroed, dirty frame numbered one past the end. The file grows when the frame is eventually written. Pages are never freed in this engine (chapter 6 explains why), so there is no free list to search.
+A new page is a zeroed, dirty frame numbered one past the end. The file grows when the frame is eventually written. The pager itself never frees a page. Reusing pages that deletes have emptied is the tree's job: it keeps them on a free list (chapter 6) and calls `pager_allocate` only when that list is empty.

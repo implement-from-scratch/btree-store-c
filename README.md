@@ -38,6 +38,7 @@ The file is an array of pages; page 0 is the header, every other page a node:
 ```text
 file:   | page 0: header | page 1 | page 2 | ... |
 header: "BTSTORE1" | u32 page size | u32 root page | u64 key count
+        | u32 first free page | u32 free pages
 
 one node (4096 bytes):
 0          12              12 + 2n            content            4096

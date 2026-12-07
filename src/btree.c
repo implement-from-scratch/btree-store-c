@@ -626,7 +626,8 @@ static int rebalance(btree_t *bt, step_t *path, int depth)
         node_set_link(out_right, node_link(right));
         uint8_t new_sep[MAX_KEY];
         size_t new_seplen;
-        memcpy(new_sep, cell_key(type, cells[m].bytes, &new_seplen), new_seplen);
+        const uint8_t *sep_key = cell_key(type, cells[m].bytes, &new_seplen);
+        memcpy(new_sep, sep_key, new_seplen); /* not in one call: new_seplen is set by cell_key */
         if (pager_write(&bt->pager, left_pgno, out_left) != 0 ||
             pager_write(&bt->pager, right_pgno, out_right) != 0) {
             return BT_ERROR;
